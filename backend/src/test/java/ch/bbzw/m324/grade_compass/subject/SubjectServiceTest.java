@@ -90,4 +90,64 @@ class SubjectServiceTest {
 
         assertThat(service.findAll()).isEmpty();
     }
+
+    @Test
+    void update_trimsNameBeforeSaving() {
+        Subject subject = new Subject("Altes Fach");
+
+        when(repository.findById(1L)).thenReturn(java.util.Optional.of(subject));
+        when(repository.existsByNameIgnoreCaseAndIdNot("Mathematik", 1L)).thenReturn(false);
+        when(repository.save(any(Subject.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SubjectResponse response = service.update(1L, new CreateSubjectRequest("  Mathematik  "));
+
+        assertThat(response.name()).isEqualTo("Mathematik");
+        assertThat(subject.getName()).isEqualTo("Mathematik");
+        verify(repository).save(subject);
+    }
+
+    @Test
+    void update_unknownId_throwsNotFoundAndDoesNotSave() {
+        when(repository.findById(99L)).thenReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() -> service.update(99L, new CreateSubjectRequest("Mathematik")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void update_duplicateName_throwsConflictAndDoesNotSave() {
+        Subject subject = new Subject("Altes Fach");
+
+        when(repository.findById(1L)).thenReturn(java.util.Optional.of(subject));
+        when(repository.existsByNameIgnoreCaseAndIdNot("Mathematik", 1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(1L, new CreateSubjectRequest("Mathematik")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void delete_existingSubject_deletesSubject() {
+        when(repository.existsById(1L)).thenReturn(true);
+
+        service.delete(1L);
+
+        verify(repository).deleteById(1L);
+    }
+
+    @Test
+    void delete_unknownId_throwsNotFoundAndDoesNotDelete() {
+        when(repository.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.delete(99L))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        verify(repository, never()).deleteById(99L);
+    }
 }

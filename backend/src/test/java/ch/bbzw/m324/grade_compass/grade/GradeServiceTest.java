@@ -7,6 +7,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -60,5 +64,48 @@ class GradeServiceTest {
         when(repository.findAll()).thenReturn(List.of());
 
         assertThat(service.findAll()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = { 1.0, 6.0 })
+    void create_validBoundaryValues_areAccepted(double value) {
+        when(repository.save(any(Grade.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GradeResponse response = service.create(new CreateGradeRequest(1L, value));
+
+        assertThat(response.value()).isEqualTo(value);
+        verify(repository).save(any(Grade.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = { 0.99, 6.01 })
+    void create_invalidBoundaryValues_throwsBadRequest(double value) {
+        assertThatThrownBy(() -> service.create(new CreateGradeRequest(1L, value)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void create_roundsValueToTwoDecimalPlaces() {
+        when(repository.save(any(Grade.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GradeResponse response = service.create(new CreateGradeRequest(1L, 4.567));
+
+        assertThat(response.value()).isEqualTo(4.57);
+        verify(repository).save(any(Grade.class));
+    }
+
+    @Test
+    void create_repositoryThrowsException_propagatesException() {
+        when(repository.save(any(Grade.class)))
+                .thenThrow(new RuntimeException("Database error"));
+
+        assertThatThrownBy(() -> service.create(new CreateGradeRequest(1L, 5.0)))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("Database error");
+
+        verify(repository).save(any(Grade.class));
     }
 }

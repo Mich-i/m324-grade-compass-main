@@ -1,8 +1,6 @@
 package ch.bbzw.m324.grade_compass.grade;
 
 import java.util.*;
-import java.util.ArrayList;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,10 +30,7 @@ public class GradeService {
         Grade grade = new Grade(request.subjectId(), Double.valueOf(Math.round(value * 100) / 100.0));
         grade.Comment = DEFAULT_COMMENT;
 
-        try {
-            grade = repository.save(grade);
-        } catch (Exception e) {
-        }
+        grade = repository.save(grade);
 
         return GradeResponse.from(grade);
     }
