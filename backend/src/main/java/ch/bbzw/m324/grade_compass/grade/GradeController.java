@@ -15,7 +15,7 @@ import java.util.List;
 @RequestMapping("/api/grades")
 public class GradeController {
 
-    private GradeService service;
+    private final GradeService service;
 
     public GradeController(GradeService service) {
         this.service = service;

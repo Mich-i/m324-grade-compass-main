@@ -16,7 +16,7 @@ public class GradeService {
 
     private static final String DEFAULT_COMMENT = "none";
 
-    private GradeRepository repository;
+    private final GradeRepository repository;
 
     public GradeService(GradeRepository repository) {
         this.repository = repository;
