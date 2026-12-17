@@ -10,8 +10,14 @@ on:
 permissions:
   contents: read
 
+# Standardwerte fuer das Backend-Image. Repository-Variablen (Settings -> Variables) gehen vor.
+# Das Passwort gehoert nicht hierher, es kommt erst auf dem Server dazu.
+env:
+  DB_URL: ${{ vars.DB_URL || 'jdbc:postgresql://localhost:5432/gcdb' }}
+  DB_USER: ${{ vars.DB_USER || 'gcdbUser' }}
+
 jobs:
-  # Schritt "Pruefen": die drei Jobs laufen parallel.
+  # Schritt "Pruefen": Tests und Linting laufen parallel.
   backend-test:
     name: Backend-Tests
     runs-on: ubuntu-latest
@@ -98,3 +104,33 @@ jobs:
 
       - run: make frontend-install
       - run: make frontend-lint
+
+  # Schritt "Verpacken": erst wenn alle Pruefungen gruen sind.
+  image:
+    name: Backend-Image
+    needs: [backend-test, backend-lint, frontend-test, frontend-lint]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      # Baut das jar und das Image mit den Tags <commit-sha> und latest
+      - run: make image
+
+      # Nur auf main: anmelden und pushen. Auf anderen Branches wird nur gebaut.
+      - if: github.ref_name == 'main'
+        run: make registry-login
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+      - if: github.ref_name == 'main'
+        run: make image-push
