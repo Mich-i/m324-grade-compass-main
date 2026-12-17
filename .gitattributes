@@ -1,3 +1,16 @@
+# Alle Textdateien im Repository mit LF speichern (Git erkennt Text automatisch)
+* text=auto eol=lf
+
+# Bestehende Regeln
 Makefile text eol=lf
 mvnw text eol=lf
 *.sh text eol=lf
+
+# Windows-Skripte brauchen CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binaerdateien nie umwandeln
+*.ico binary
+*.png binary
+*.jpg binary
