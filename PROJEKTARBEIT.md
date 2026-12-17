@@ -122,6 +122,13 @@ Auf GitHub, Tab Actions:
 - Unten im Run steht das Artifact `backend-test-reports` zum Herunterladen (7 Tage lang).
 - Mit «Run workflow» lässt sich die Pipeline auch von Hand starten.
 
+Erfahrung aus dem ersten Run: Der Job Backend-Tests war rot, obwohl der Code in Ordnung war.
+Im Log stand `wget: Failed to fetch .../apache-maven-3.10.0-bin.zip`.
+Der Maven Wrapper (`./mvnw`) lädt Maven beim ersten Aufruf herunter, und dieser Download ist kurz fehlgeschlagen.
+Lösung: im Run oben rechts «Re-run failed jobs». Danach war der Job grün.
+Merke: Zuerst das Log lesen. Ein roter Job kann auch eine Störung von aussen sein (Netzwerk, Maven Central).
+Dann hilft ein Re-run, und man muss nichts am Code ändern.
+
 ### Begriffe
 
 - Workflow: eine YAML-Datei in `.github/workflows/`, die GitHub Actions bei einem Ereignis ausführt.
@@ -139,15 +146,64 @@ Auf GitHub, Tab Actions:
 - Headless: Tests laufen ohne sichtbaren Browser, hier mit jsdom.
 - JaCoCo: misst, welche Codezeilen und Verzweigungen die Tests durchlaufen (Coverage).
 
+## Zwischenschritt: Zeilenenden vereinheitlichen
+
+### Das Problem
+
+Windows beendet eine Textzeile mit zwei Zeichen (CRLF), Linux und macOS mit einem (LF).
+Im Repository lagen 76 Dateien mit CRLF und einige mit LF. Das hat drei Folgen:
+
+- Ein Commit kann jede Zeile einer Datei als geändert zeigen, obwohl nur die Zeilenenden anders sind.
+  Genau das ist im Commit `8e7b015` passiert (79 Dateien, fast nur Zeilenenden).
+- Diffs und Merge-Konflikte werden unübersichtlich.
+- Skripte wie `mvnw` oder das `Makefile` laufen unter Linux mit CRLF nicht oder falsch.
+  Der GitHub-Runner ist ein Linux-Rechner.
+
+### Was `.gitattributes` macht
+
+`.gitattributes` sagt Git, wie es Dateien behandeln soll. Die wichtigste Zeile ist:
+
+```
+* text=auto eol=lf
+```
+
+Git erkennt selbst, ob eine Datei Text ist. Textdateien speichert es im Repository immer mit LF
+und schreibt sie auch beim Auschecken mit LF, egal auf welchem Betriebssystem.
+Ausnahmen: `*.cmd` und `*.bat` (Windows-Skripte wie `mvnw.cmd`) bekommen `eol=crlf`.
+Binärdateien wie `favicon.ico` werden nie umgewandelt.
+
+Die Regel gilt erst ab dem nächsten Speichern einer Datei. Darum wurden alle Dateien einmal mit
+`git add --renormalize .` neu eingelesen. Das steht allein im Commit «Normalize line endings to LF».
+Dort ändern sich nur Zeilenenden, kein Inhalt (Kontrolle: `git show --stat --ignore-cr-at-eol` zeigt nichts).
+
+### Was Teamkollegen tun müssen
+
+1. Eigene Änderungen vorher committen oder mit `git stash` beiseitelegen.
+2. `git pull` auf `main`.
+3. Falls man vorher gestasht hat: `git stash pop`.
+
+Zeigt `git status` danach Dateien als geändert, obwohl man nichts daran gemacht hat,
+sind es nur alte Zeilenenden im eigenen Arbeitsordner. Dann hilft:
+
+```bash
+git add --renormalize .
+git status
+```
+
+Bleiben die Dateien als geändert stehen und hat man sicher keine eigenen Änderungen darin,
+holt `git checkout -- <datei>` die Fassung aus dem Repository.
+Bei einem Merge-Konflikt, der nur aus Zeilenenden besteht: die eigene Fassung behalten und erneut
+`git add --renormalize .` ausführen.
+
+Kontrolle: `git ls-files --eol` zeigt in der ersten Spalte überall `i/lf`
+(ausser bei Binärdateien).
+
 ## Offene Punkte / manuell zu erledigen
 
-- Ersten Run kontrollieren: Im Tab Actions prüfen, ob alle drei Jobs auf dem Branch `ci/pruefen` grün sind.
-  Danach den Branch nach `main` mergen und prüfen, ob der Run auf `main` ebenfalls grün ist.
 - GitHub CLI (`gh`) installieren und mit `gh auth login` anmelden.
   Dann lassen sich Runs auch im Terminal verfolgen (`gh run watch`, `gh run view --log-failed`).
-- Zeilenenden: 77 Dateien liegen im Repository mit CRLF statt LF.
-  `.gitattributes` wurde deshalb noch nicht um `* text=auto eol=lf` ergänzt.
-  Entscheiden, ob alle Dateien einmalig auf LF umgestellt werden sollen (`git add --renormalize .` in einem eigenen Commit).
+- Teamkollegen informieren, dass sie nach der Umstellung der Zeilenenden `git pull` machen
+  (siehe «Zeilenenden vereinheitlichen»).
 - ESLint meldet Warnungen, bricht aber nicht ab. Sobald die «Lint-Demo»-Stellen behoben sind,
   sollen Warnungen den Job rot machen.
 - Das lokale Standardpasswort der Datenbank steht in der README, in `backend/compose.yaml`
