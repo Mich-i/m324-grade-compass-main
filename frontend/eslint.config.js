@@ -15,16 +15,16 @@ module.exports = defineConfig([
     ],
     processor: angular.processInlineTemplates,
     rules: {
-      // Diese Regeln melden Warnungen statt Fehler, damit `npm run lint` nicht fehlschlaegt.
-      '@typescript-eslint/no-unused-vars': 'warn',
-      '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-non-null-assertion': 'warn',
-      'no-console': 'warn',
-      eqeqeq: 'warn',
-      '@typescript-eslint/no-empty-function': 'warn',
-      '@typescript-eslint/no-inferrable-types': 'warn',
-      'no-var': 'warn',
-      'no-empty': 'warn',
+      // Jeder Befund ist ein Fehler: `npm run lint` (make frontend-lint) schlaegt dann fehl.
+      '@typescript-eslint/no-unused-vars': 'error',
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      'no-console': 'error',
+      eqeqeq: 'error',
+      '@typescript-eslint/no-empty-function': 'error',
+      '@typescript-eslint/no-inferrable-types': 'error',
+      'no-var': 'error',
+      'no-empty': 'error',
       '@angular-eslint/directive-selector': [
         'error',
         {
@@ -47,7 +47,7 @@ module.exports = defineConfig([
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {
-      '@angular-eslint/template/eqeqeq': 'warn',
+      '@angular-eslint/template/eqeqeq': 'error',
     },
   },
 ]);

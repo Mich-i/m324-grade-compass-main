@@ -41,9 +41,6 @@ export class Grades implements OnInit {
   /** `null`, solange das Zahlenfeld leer oder ungueltig ist (ngModel liefert dann null). */
   protected newValue: number | null = null;
 
-  // Lint-Demo: explizites `any` (@typescript-eslint/no-explicit-any).
-  private lastResponse: any = null;
-
   protected readonly groups = computed<SubjectGroup[]>(() =>
     this.subjects().map((subject) => {
       const grades = this.grades().filter((grade) => grade.subjectId === subject.id);
@@ -77,28 +74,19 @@ export class Grades implements OnInit {
   }
 
   protected add(): void {
-    // Lint-Demo: `==` statt `===` (eqeqeq).
-    if (this.selectedSubjectId == null) {
+    const subjectId = this.selectedSubjectId;
+    if (subjectId === null) {
       return;
     }
-    // Lint-Demo: Non-Null-Assertion (@typescript-eslint/no-non-null-assertion).
-    const subjectId = this.selectedSubjectId!;
     const value = this.newValue;
     if (!this.isValidValue(value)) {
       this.error.set(`Die Note muss zwischen ${MIN_GRADE} und ${MAX_GRADE} liegen.`);
       return;
     }
-    // Lint-Demo: Variable wird nie gelesen (@typescript-eslint/no-unused-vars).
-    const unusedCopy = value;
 
+    // Schlaegt das Speichern im Backend fehl, kommt eine HTTP-Fehlerantwort und der error-Zweig zeigt sie an.
     this.gradeService.create({ subjectId, value }).subscribe({
-      next: (created) => {
-        this.lastResponse = created;
-        // Das Backend schluckt Fehler beim Speichern und liefert dann id 0 statt eines Fehlers.
-        if (!created.id) {
-          this.error.set('Die Note wurde vom Backend nicht gespeichert.');
-          return;
-        }
+      next: () => {
         this.newValue = null;
         this.error.set(null);
         this.reloadGrades();

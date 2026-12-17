@@ -2,11 +2,27 @@ SONAR_HOST_URL ?= http://sonarqube:9000
 SONAR_NETWORK ?= sonar-net
 SONAR_TOKEN ?=
 
-.PHONY: check test backend-test frontend-install frontend-test frontend-lint \
+.PHONY: check test backend-test backend-lint backend-checkstyle backend-pmd backend-spotbugs \
+	frontend-install frontend-test frontend-lint \
 	clean coverage linting docker docker-clean
 
 # Alle Pruefungen nacheinander (wie der Pipeline-Schritt "Pruefen")
-check: backend-test frontend-test frontend-lint
+check: backend-test backend-lint frontend-test frontend-lint
+
+# Backend-Linting ohne Tests: Checkstyle, PMD und SpotBugs (nur src/main)
+backend-lint: backend-checkstyle backend-pmd backend-spotbugs
+
+# Checkstyle prueft den Quelltext, braucht keinen Build
+backend-checkstyle:
+	cd backend && ./mvnw -B checkstyle:check
+
+# PMD nutzt die kompilierten Klassen fuer die Typ-Aufloesung
+backend-pmd:
+	cd backend && ./mvnw -B compile pmd:check
+
+# SpotBugs prueft den Bytecode, darum zuerst kompilieren
+backend-spotbugs:
+	cd backend && ./mvnw -B compile spotbugs:check
 
 # Backend-Tests im Batch-Mode, erzeugt auch den JaCoCo-Report (target/site/jacoco)
 backend-test:

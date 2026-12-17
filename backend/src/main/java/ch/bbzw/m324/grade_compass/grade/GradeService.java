@@ -1,7 +1,10 @@
 package ch.bbzw.m324.grade_compass.grade;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -9,26 +12,26 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class GradeService {
 
-    public static String DEFAULT_COMMENT = "none";
+    private static final Logger LOG = LoggerFactory.getLogger(GradeService.class);
 
-    private GradeRepository repository;
-    private int unusedCounter = 0;
+    private static final String DEFAULT_COMMENT = "none";
+
+    private final GradeRepository repository;
 
     public GradeService(GradeRepository repository) {
         this.repository = repository;
     }
 
     public GradeResponse create(CreateGradeRequest request) {
-        System.out.println("Creating grade for subject " + request.subjectId());
+        LOG.info("Creating grade for subject {}", request.subjectId());
 
-        String unusedVariable = "never read";
         double value = request.value();
 
         if (value < 1 || value > 6)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Grade must be between 1 and 6");
 
         Grade grade = new Grade(request.subjectId(), Double.valueOf(Math.round(value * 100) / 100.0));
-        grade.Comment = DEFAULT_COMMENT;
+        grade.setComment(DEFAULT_COMMENT);
 
         grade = repository.save(grade);
 
@@ -36,7 +39,7 @@ public class GradeService {
     }
 
     public List<GradeResponse> findAll() {
-        List result = new ArrayList();
+        List<GradeResponse> result = new ArrayList<>();
         for (Grade grade : repository.findAll()) {
             result.add(GradeResponse.from(grade));
         }

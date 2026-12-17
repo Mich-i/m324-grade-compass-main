@@ -139,10 +139,12 @@ cd backend
 cd frontend
 npm test
 
-# Frontend Linting (ESLint, Warnungen brechen den Lauf nicht ab)
+# Frontend Linting (ESLint, jeder Befund ist ein Fehler)
 cd frontend
 npm run lint
 ```
+
+Backend-Linting mit Checkstyle, PMD und SpotBugs: `make backend-lint`. Alle Prüfungen zusammen: `make check`.
 
 ## Build
 
