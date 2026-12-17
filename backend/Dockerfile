@@ -1,21 +1,16 @@
-# Stage 1: Build
-FROM maven:3-eclipse-temurin-25 AS build
-
-WORKDIR /app
-
-COPY pom.xml .
-RUN mvn -B dependency:go-offline
-
-COPY src ./src
-RUN mvn -B package -DskipTests
-
-# Stage 2: Runtime
+# Backend-Image: nur JRE und das fertige jar.
+# Das jar wird vorher mit Maven gebaut (make backend-package), nicht im Image.
 FROM eclipse-temurin:25-jre
 
-WORKDIR /app
+# Standardwerte fuer die Datenbank-Verbindung. Das Passwort (DB_PASSWORD) gehoert nicht ins Image,
+# es wird erst beim Start des Containers als Umgebungsvariable gesetzt.
+ARG DB_URL=jdbc:postgresql://localhost:5432/gcdb
+ARG DB_USER=gcdbUser
+ENV DB_URL=$DB_URL
+ENV DB_USER=$DB_USER
 
-COPY --from=build /app/target/*.jar app.jar
+WORKDIR /app
+COPY target/grade-compass-*.jar app.jar
 
 EXPOSE 8080
-
-CMD ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

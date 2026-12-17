@@ -20,7 +20,7 @@ Alle Jobs stehen in einer Datei: `.github/workflows/pipeline.yml` (Name `Pipelin
 
 - [ ] R1 Tests: Backend- und Frontend-Tests laufen bei jedem Push. Stand: Jobs `backend-test` und `frontend-test` laufen bei jedem Push und sind grün (Schritt 1). Dass ein roter Test das Veröffentlichen verhindert, kommt mit den Publish-Jobs (`needs`).
 - [x] R2 Linting: Checkstyle, PMD, SpotBugs (Backend) und ESLint (Frontend). Stand: erfüllt (Schritt 2). Jeder Befund macht den Job rot.
-- [ ] R3 Backend Image nach ghcr.io, Tag = Commit-SHA. Stand: offen.
+- [x] R3 Backend Image nach ghcr.io, Tag = Commit-SHA. Stand: erfüllt (Schritt 3). Auf `main` wird `ghcr.io/mich-i/m324-grade-compass-main/backend` mit den Tags `<commit-sha>` und `latest` gepusht.
 - [ ] R4 Remote Server mit `deploy/compose.yaml`, Deploy per SSH. Stand: offen.
 - [ ] R5 GitHub Pages, Frontend nutzt das Backend auf dem Server. Stand: offen.
 - [ ] R6 Veröffentlichen nur auf `main` und nur nach erfolgreichen Jobs. Stand: offen.
@@ -364,7 +364,202 @@ Auf GitHub, Tab Actions:
   Anders als `System.out` lässt er sich pro Umgebung ein- und ausschalten.
 - Konstruktor-Injection: Spring übergibt Abhängigkeiten im Konstruktor. Die Felder können dann `final` sein.
 
+## Schritt 3: Backend-Image
+
+### Aufgabe
+
+Das Backend wird als Docker Image gebaut und nach `ghcr.io` (GitHub Container Registry) gepusht.
+Jedes Image lässt sich einem Commit zuordnen: Der Tag ist der Commit-SHA.
+Dazu bekommt das Backend einen Health-Endpoint (`/actuator/health`), damit man später prüfen kann,
+ob der Container läuft.
+
+### Warum
+
+- Ein Image enthält alles, was das Backend zum Laufen braucht. Der Server muss kein Java und
+  kein Maven installiert haben, nur Docker.
+- Nur JRE und fertiges jar, kein Multi-Stage-Build mehr: Kompiliert und getestet wird schon in der
+  Pipeline mit Maven. Das jar, das die Tests bestanden hat, kommt unverändert ins Image.
+  Ein Multi-Stage-Build würde alles im Image noch einmal kompilieren. Das dauert länger, braucht den
+  Maven-Cache im Docker-Build und baut am Ende ein anderes jar als das geprüfte.
+  Das Image ist zudem kleiner, weil es nur die JRE enthält (kein JDK, kein Maven).
+- Das Passwort gehört nicht ins Image: Alles, was mit `ARG` oder `ENV` ins Image kommt, kann jeder
+  lesen, der das Image hat. `docker inspect <image>` zeigt die `ENV`-Werte, `docker history <image>`
+  zeigt die Build-Schritte samt Build-Argumenten. Das Image liegt in einer Registry und wird verteilt.
+  Darum stehen im Image nur `DB_URL` und `DB_USER`. `DB_PASSWORD` setzt erst der Server beim Start
+  des Containers (aus seiner `.env`).
+- Zwei Tags:
+  - `<commit-sha>` ist eindeutig und ändert sich nie. Damit weiss man genau, welcher Code läuft,
+    und kann gezielt auf einen früheren Stand zurück (R8).
+  - `latest` zeigt immer auf das neueste Image von `main`. Praktisch zum Ausprobieren,
+    aber nicht eindeutig.
+- Nur auf `main` pushen: Auf Feature-Branches wird das Image nur gebaut. So sieht man, ob der Build
+  klappt, aber unfertiger Code landet nicht in der Registry und überschreibt nicht `latest`.
+- `needs`: Der Job läuft erst, wenn Tests und Linting grün sind. Ein rotes Ergebnis verhindert das Image.
+
+### Umsetzung
+
+Dateien:
+
+- `backend/pom.xml`: neue Dependency `spring-boot-starter-actuator`.
+- `backend/src/main/resources/application.properties`: nur `health` ist freigegeben, ohne Details.
+
+  ```properties
+  management.endpoints.web.exposure.include=health
+  management.endpoint.health.show-details=never
+  management.endpoint.health.show-components=never
+  ```
+
+- `backend/src/test/java/.../ActuatorHealthTest.java`: neuer Test, `GET /actuator/health` gibt 200
+  und `"status": "UP"` zurück, ohne Details.
+- `backend/Dockerfile`: nur noch JRE und jar.
+
+  ```dockerfile
+  FROM eclipse-temurin:25-jre
+  ARG DB_URL=jdbc:postgresql://localhost:5432/gcdb
+  ARG DB_USER=gcdbUser
+  ENV DB_URL=$DB_URL
+  ENV DB_USER=$DB_USER
+  WORKDIR /app
+  COPY target/grade-compass-*.jar app.jar
+  EXPOSE 8080
+  ENTRYPOINT ["java", "-jar", "app.jar"]
+  ```
+
+- `backend/.dockerignore`: Vorher war ganz `target/` ausgeschlossen, dann findet `COPY` das jar nicht.
+  Jetzt ist `target/*` ausgeschlossen und nur das jar erlaubt (`!target/grade-compass-*.jar`).
+  Auf das Muster passt genau ein jar (`grade-compass-0.0.1-SNAPSHOT.jar`; die Datei `.jar.original`
+  von Spring Boot passt nicht, weil sie nicht auf `.jar` endet).
+- `Makefile`: neue Variablen und Targets.
+- `.github/workflows/pipeline.yml`: `env` auf Workflow-Ebene und neuer Job `image`.
+
+Make-Variablen (alle mit `?=`, also von aussen überschreibbar):
+
+| Variable | Wert |
+|---|---|
+| `REGISTRY` | `ghcr.io` |
+| `REPOSITORY` | `GITHUB_REPOSITORY` aus GitHub Actions, sonst `mich-i/m324-grade-compass-main`, immer klein geschrieben |
+| `IMAGE` | `$(REGISTRY)/$(REPOSITORY)/backend` |
+| `IMAGE_TAG` | `GITHUB_SHA` aus GitHub Actions, sonst `git rev-parse HEAD` |
+| `DB_URL`, `DB_USER` | Standardwerte wie im Dockerfile |
+
+Kleinbuchstaben sind nötig, weil Docker keine Grossbuchstaben im Image-Namen erlaubt.
+Der GitHub-Benutzer heisst aber `Mich-i`.
+
+Make-Targets:
+
+| Target | Was es tut |
+|---|---|
+| `backend-package` | `./mvnw -B package -DskipTests`, baut das jar |
+| `image` | hängt von `backend-package` ab, `docker build` mit Build-Args, Labels und den Tags `<sha>` und `latest` |
+| `registry-login` | `docker login` mit `--password-stdin`, Token und User aus Umgebungsvariablen |
+| `image-push` | pusht beide Tags |
+| `docker` | Unterrichtsaufgabe, baut neu zuerst das jar und dann `grade-compass-backend:latest` |
+
+Das Login, ohne dass das Token im Log erscheint:
+
+```make
+registry-login:
+	@echo "$$REGISTRY_TOKEN" | docker login $(REGISTRY) -u "$$REGISTRY_USER" --password-stdin
+```
+
+`@` unterdrückt die Ausgabe des Befehls. `$$REGISTRY_TOKEN` liest die Umgebungsvariable erst in der
+Shell, Make setzt den Wert also nicht in den Befehl ein. Über `--password-stdin` steht das Token nicht
+in der Prozessliste. GitHub ersetzt Secrets im Log zusätzlich durch `***`.
+
+Die Labels verbinden das Image mit dem Repository und dem Commit:
+
+- `org.opencontainers.image.source=https://github.com/mich-i/m324-grade-compass-main`:
+  GitHub ordnet das Package damit dem Repository zu.
+- `org.opencontainers.image.revision=<sha>`: der Commit, aus dem das Image gebaut wurde.
+
+Der Job im Workflow:
+
+```yaml
+image:
+  name: Backend-Image
+  needs: [backend-test, backend-lint, frontend-test, frontend-lint]
+  permissions:
+    contents: read
+    packages: write
+  steps:
+    - uses: actions/checkout@v5
+    - uses: actions/setup-java@v5   # wie bei den anderen Backend-Jobs
+    - run: make image
+    - if: github.ref_name == 'main'
+      run: make registry-login
+      env:
+        REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REGISTRY_USER: ${{ github.actor }}
+    - if: github.ref_name == 'main'
+      run: make image-push
+```
+
+`GITHUB_TOKEN` und `packages: write`: GitHub erzeugt für jeden Run automatisch ein Token
+(`secrets.GITHUB_TOKEN`). Man muss es nicht selbst anlegen, und es läuft nach dem Run ab.
+Was das Token darf, steht unter `permissions`. Auf Workflow-Ebene ist es nur `contents: read`.
+Der Job `image` bekommt zusätzlich `packages: write`, damit er Images nach `ghcr.io` pushen darf.
+Die anderen Jobs dürfen das nicht. So hat jeder Job nur die Rechte, die er braucht.
+
+Die Workflow-Variablen `DB_URL` und `DB_USER` kommen aus den Repository-Variablen
+(Settings, Secrets and variables, Actions, Tab Variables), falls dort welche gesetzt sind.
+Sonst gelten die Standardwerte. Make übernimmt sie über `?=` aus der Umgebung.
+
+Ein Punkt ist noch offen: `application.properties` enthält für `DB_PASSWORD` einen Standardwert
+(das lokale Entwicklungspasswort). Dieser Wert steckt damit auch im jar und so im Image.
+`docker inspect` und `docker history` zeigen ihn nicht, aber wer das jar entpackt, findet ihn.
+Für den Server spielt das keine Rolle, weil dort die `.env` ein eigenes Passwort setzt.
+Sauberer wäre es, den Standardwert zu entfernen (siehe Offene Punkte).
+
+### Kontrolle
+
+Lokal (Docker muss laufen):
+
+```bash
+make image
+docker images | grep backend          # Tags <sha> und latest
+docker compose -f backend/compose.yaml up -d
+docker run -d --name gc-backend-test --network backend_default -p 18080:8080 \
+  -e DB_URL=jdbc:postgresql://postgres:5432/gcdb -e DB_PASSWORD=<lokales Passwort> \
+  ghcr.io/mich-i/m324-grade-compass-main/backend:latest
+curl http://localhost:18080/actuator/health   # {"status":"UP", ...}
+curl http://localhost:18080/api/subjects      # []
+docker inspect ghcr.io/mich-i/m324-grade-compass-main/backend:latest   # Env: nur DB_URL, DB_USER
+docker rm -f gc-backend-test
+docker compose -f backend/compose.yaml down
+```
+
+`backend_default` ist das Netzwerk, das Docker Compose für `backend/compose.yaml` anlegt.
+Im selben Netzwerk erreicht der Container die Datenbank über den Service-Namen `postgres`.
+
+Auf GitHub:
+
+- Tab Actions, Run auf einem Branch: fünf Jobs. «Backend-Image» startet erst nach den vier Prüf-Jobs.
+  Die Schritte `make registry-login` und `make image-push` sind übersprungen (grau).
+- Run auf `main`: «Backend-Image» führt auch Login und Push aus.
+- Repository-Startseite, rechts «Packages»: das Package `m324-grade-compass-main/backend`
+  mit den Tags `<sha>` und `latest`. Der SHA-Tag ist der Merge-Commit auf `main`.
+
+### Begriffe
+
+- Image: eine unveränderliche Vorlage mit Programm und allem, was es braucht. Daraus startet man Container.
+- Container: ein laufendes Image.
+- Registry: ein Speicher für Images, hier `ghcr.io` (GitHub Container Registry).
+- Package: so heisst ein Image auf GitHub, sichtbar unter «Packages».
+- Tag: ein Name für eine Version eines Images, z. B. `:latest` oder `:<sha>`.
+- JRE / JDK: Java Runtime Environment (nur ausführen) bzw. Java Development Kit (auch kompilieren).
+- `ARG` / `ENV`: Build-Argument (nur beim Bauen) bzw. Umgebungsvariable (im laufenden Container).
+  Beide sind im Image sichtbar.
+- `.dockerignore`: legt fest, welche Dateien Docker beim Bauen nicht mitschickt (Build-Kontext).
+- Actuator: Spring-Boot-Modul für Betriebs-Endpoints, hier `/actuator/health`.
+- `needs`: Ein Job startet erst, wenn die genannten Jobs erfolgreich waren.
+- `GITHUB_TOKEN`: automatisches, kurzlebiges Token pro Run. Seine Rechte stehen unter `permissions`.
+- Label: eine Zusatzinformation am Image (Schlüssel und Wert), z. B. Quelle und Commit.
+
 ## Offene Punkte / manuell zu erledigen
+
+- Standardpasswort aus `application.properties` entfernen (`${DB_PASSWORD}` ohne Standardwert).
+  Lokal liefert Spring Boot die Verbindungsdaten über `spring-boot-docker-compose` ohnehin aus
+  `backend/compose.yaml`. Das sollte vor dem Server-Deploy entschieden werden.
 
 - GitHub CLI (`gh`) installieren und mit `gh auth login` anmelden.
   Dann lassen sich Runs auch im Terminal verfolgen (`gh run watch`, `gh run view --log-failed`).
