@@ -2,10 +2,30 @@ SONAR_HOST_URL ?= http://sonarqube:9000
 SONAR_NETWORK ?= sonar-net
 SONAR_TOKEN ?=
 
-.PHONY: test clean coverage linting
+.PHONY: check test backend-test frontend-install frontend-test frontend-lint \
+	clean coverage linting docker docker-clean
 
-test:
-	cd backend && ./mvnw test
+# Alle Pruefungen nacheinander (wie der Pipeline-Schritt "Pruefen")
+check: backend-test frontend-test frontend-lint
+
+# Backend-Tests im Batch-Mode, erzeugt auch den JaCoCo-Report (target/site/jacoco)
+backend-test:
+	cd backend && ./mvnw -B test
+
+# Alias fuer backend-test
+test: backend-test
+
+# Frontend-Abhaengigkeiten exakt nach package-lock.json installieren
+frontend-install:
+	cd frontend && npm ci
+
+# Frontend-Tests headless (Vitest mit jsdom), ohne Watch-Mode
+frontend-test:
+	cd frontend && npm test -- --watch=false
+
+# ESLint fuer das Frontend
+frontend-lint:
+	cd frontend && npm run lint
 
 clean:
 	cd backend && ./mvnw clean
