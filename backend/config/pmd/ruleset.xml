@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Notenkompass"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+    <description>
+        Eigenes PMD-Ruleset fuer den Notenkompass (PMD 7).
+        Findet unbenutzten Code, Debug-Ausgaben, verschluckte Fehler und veraenderbaren statischen Zustand.
+    </description>
+
+    <!-- Unbenutzter Code -->
+    <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"/>
+    <rule ref="category/java/bestpractices.xml/UnusedAssignment"/>
+    <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
+
+    <!-- Debug-Ausgaben statt Logger -->
+    <rule ref="category/java/bestpractices.xml/SystemPrintln"/>
+
+    <!-- Fehler nicht verschlucken -->
+    <rule ref="category/java/errorprone.xml/EmptyCatchBlock"/>
+
+    <!-- Veraenderbarer statischer Zustand und Felder, die final sein koennten -->
+    <rule ref="category/java/design.xml/MutableStaticState"/>
+    <rule ref="category/java/design.xml/ImmutableField"/>
+
+    <!-- Gegen Schnittstellen programmieren (List statt ArrayList) -->
+    <rule ref="category/java/bestpractices.xml/LooseCoupling"/>
+
+    <!-- Generics: Diamond statt rohem Typ -->
+    <rule ref="category/java/codestyle.xml/UseDiamondOperator"/>
+
+    <!-- Namenskonventionen fuer Felder -->
+    <rule ref="category/java/codestyle.xml/FieldNamingConventions"/>
+</ruleset>
