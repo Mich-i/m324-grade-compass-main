@@ -3,6 +3,9 @@
 Grade Compass ist eine kleine Web-Anwendung zur Verwaltung von Schulfächern und Noten (Modul 324, BBZW).
 Aktuell können Fächer angelegt, angezeigt, bearbeitet und gelöscht werden. Noten sind im Backend in Arbeit.
 
+Die CI/CD-Pipeline der Projektarbeit (GitHub Actions, Makefile) ist in [PROJEKTARBEIT.md](PROJEKTARBEIT.md) beschrieben.
+Alle Prüfungen lassen sich lokal mit `make check` ausführen.
+
 ## Architektur
 
 Die Anwendung besteht aus drei Teilen: einem Angular-Frontend, einem Spring-Boot-Backend und einer PostgreSQL-Datenbank.
@@ -165,8 +168,13 @@ docker compose -f local/compose.yaml up -d
 SonarQube ist danach unter <http://localhost:9000> erreichbar (der erste Start dauert einen Moment).
 Die Konfiguration steht in [local/compose.yaml](local/compose.yaml), die Daten liegen in Docker-Volumes.
 
-> Das Projekt enthält bisher nur den SonarQube-Server. Eine Analyse-Konfiguration (Projekt, Token, Scanner)
-> ist noch nicht eingerichtet.
+Die Analyse ist eingerichtet: [sonar-project.properties](sonar-project.properties) beschreibt das Projekt
+(`grade-compass`), `make linting` baut das Backend mit Coverage (`make coverage`) und startet danach den Scanner
+im Docker-Netzwerk `sonar-net`. Das Token wird nicht im Repo gespeichert, sondern beim Aufruf übergeben:
+
+```bash
+make linting SONAR_TOKEN=<token aus SonarQube>
+```
 
 ## Aufräumen
 
