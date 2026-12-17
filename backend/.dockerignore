@@ -1,1 +1,3 @@
-target/
+# Alles aus target/ ausschliessen, nur das fertige jar fuer das Image erlauben
+target/*
+!target/grade-compass-*.jar
